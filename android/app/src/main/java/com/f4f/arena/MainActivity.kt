@@ -85,6 +85,7 @@ private fun F4FArenaApp(
 
     var feedbackItems by remember { mutableStateOf<List<FeedbackItemUi>>(emptyList()) }
     var isSubmittingFeedback by remember { mutableStateOf(false) }
+    var markedPlayDates by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     var showCreatePollModal by remember { mutableStateOf(false) }
     var createPollLoading by remember { mutableStateOf(false) }
@@ -216,8 +217,44 @@ private fun F4FArenaApp(
         }
     }
 
+    fun loadPlayDates() {
+        scope.launch {
+            try {
+                val res = NetworkClient.playDateApi.listPlayDates()
+                if (res.isSuccessful && res.body() != null) {
+                    markedPlayDates = res.body()!!.data.map { it.date }.toSet()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun togglePlayDate(dateStr: String) {
+        if (!isAdmin) return
+        val wasMarked = dateStr in markedPlayDates
+        markedPlayDates = if (wasMarked) markedPlayDates - dateStr else markedPlayDates + dateStr
+        scope.launch {
+            try {
+                val res = NetworkClient.playDateApi.togglePlayDate(
+                    SessionManager.getBearerToken(),
+                    com.f4f.arena.data.model.TogglePlayDateRequest(dateStr)
+                )
+                if (res.isSuccessful && res.body() != null) {
+                    markedPlayDates = res.body()!!.data.map { it.date }.toSet()
+                } else {
+                    markedPlayDates = if (wasMarked) markedPlayDates + dateStr else markedPlayDates - dateStr
+                    snackbarHostState.showSnackbar("Failed to update play date (HTTP ${res.code()})")
+                }
+            } catch (e: Exception) {
+                markedPlayDates = if (wasMarked) markedPlayDates + dateStr else markedPlayDates - dateStr
+                snackbarHostState.showSnackbar(e.localizedMessage ?: "Failed to update play date")
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         loadFeedback()
+        loadPlayDates()
     }
 
     LaunchedEffect(authPromptRequired) {
@@ -320,12 +357,8 @@ private fun F4FArenaApp(
         when {
             !isLoggedIn && !skippedOnboarding -> {
                 OnboardingWelcomeScreen(
-                    onSignUpClick = {
+                    onContinueClick = {
                         authInitialSignUp = true
-                        showAuthSheet = true
-                    },
-                    onSignInClick = {
-                        authInitialSignUp = false
                         showAuthSheet = true
                     },
                     onBrowseAsGuest = { skippedOnboarding = true }
@@ -479,6 +512,8 @@ private fun F4FArenaApp(
                                 searchQuery = searchQuery,
                                 featuredPoll = featuredPoll,
                                 recentEndedMatch = recentEndedMatch,
+                                markedPlayDates = markedPlayDates,
+                                onTogglePlayDate = { dateStr -> togglePlayDate(dateStr) },
                                 onSearchChange = { searchQuery = it },
                                 onAvatarClick = {
                                     if (isLoggedIn) selectedTab = F4FBottomTab.SYSTEM else showAuthSheet = true

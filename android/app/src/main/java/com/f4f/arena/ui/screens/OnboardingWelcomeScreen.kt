@@ -25,8 +25,7 @@ import com.f4f.arena.ui.theme.F4FColors
 
 @Composable
 fun OnboardingWelcomeScreen(
-    onSignUpClick: () -> Unit,
-    onSignInClick: () -> Unit,
+    onContinueClick: () -> Unit,
     onBrowseAsGuest: () -> Unit
 ) {
     Box(
@@ -97,33 +96,11 @@ fun OnboardingWelcomeScreen(
                     Spacer(Modifier.height(4.dp))
 
                     PrimaryLimePillButton(
-                        text = "Claim Profile / Sign Up",
-                        icon = Icons.Outlined.PersonAdd,
-                        onClick = onSignUpClick,
+                        text = "Get Started / Sign In",
+                        icon = Icons.Outlined.Login,
+                        onClick = onContinueClick,
                         modifier = Modifier.fillMaxWidth()
                     )
-
-                    OutlinedButton(
-                        onClick = onSignInClick,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(
-                            Icons.Outlined.Login,
-                            contentDescription = null,
-                            tint = F4FColors.ForestDeep,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Sign In (Player or Admin)",
-                            fontWeight = FontWeight.SemiBold,
-                            color = F4FColors.ForestDeep,
-                            fontSize = 14.sp
-                        )
-                    }
 
                     TextButton(onClick = onBrowseAsGuest) {
                         Text(

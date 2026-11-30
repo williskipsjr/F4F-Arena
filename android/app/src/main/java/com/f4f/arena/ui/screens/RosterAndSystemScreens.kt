@@ -320,6 +320,30 @@ fun UpdatesAndFeedbackScreen(
                         }
                     }
 
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = F4FColors.SurfaceMuted,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Username",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = F4FColors.TextSecondary
+                            )
+                            Text(
+                                text = "@${session.username}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = F4FColors.ForestDeep
+                            )
+                        }
+                    }
+
                     OutlinedTextField(
                         value = editName,
                         onValueChange = { editName = it },
