@@ -19,14 +19,26 @@ import (
 var (
 	ErrUsernameTaken      = errors.New("username is already taken")
 	ErrInvalidCredentials = errors.New("invalid username or password")
+	ErrPendingApproval    = errors.New("requesting admin to accept your new profile into the community")
+	ErrJoinRejected       = errors.New("your join request was declined by the admin")
 )
 
 type PlayerAccountInfo struct {
-	ID          string
-	PlayerID    string
-	Username    string
-	DisplayName string
-	Role        string
+	ID             string
+	PlayerID       string
+	Username       string
+	DisplayName    string
+	Role           string
+	ApprovalStatus string
+	JustAccepted   bool
+}
+
+type PendingJoinRequest struct {
+	PlayerID    string    `json:"player_id"`
+	DisplayName string    `json:"display_name"`
+	Phone       string    `json:"phone"`
+	Age         *int      `json:"age,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type AccountRepository struct {
@@ -86,10 +98,10 @@ func (r *AccountRepository) RegisterPlayer(
 	var playerID string
 	now := time.Now().UTC()
 	err = tx.QueryRow(ctx, `
-		INSERT INTO players (display_name, primary_position, age, is_active, created_at, updated_at)
-		VALUES ($1, $2, $3, true, $4, $4)
+		INSERT INTO players (display_name, primary_position, age, is_active, pre_phone, notes, created_at, updated_at)
+		VALUES ($1, $2, $3, false, $4, 'Pending Admin Approval', $5, $5)
 		RETURNING id
-	`, trimmedName, string(defaultPosition), age, now).Scan(&playerID)
+	`, trimmedName, string(defaultPosition), age, cleanPhone, now).Scan(&playerID)
 	if err != nil {
 		return nil, fmt.Errorf("failed creating player profile: %w", err)
 	}
@@ -98,8 +110,8 @@ func (r *AccountRepository) RegisterPlayer(
 
 	var accountID string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO player_accounts (player_id, username, phone, password_hash, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, 'PLAYER', $5, $5)
+		INSERT INTO player_accounts (player_id, username, phone, password_hash, role, approval_status, accepted_notified, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, 'PLAYER', 'PENDING', false, $5, $5)
 		RETURNING id
 	`, playerID, trimmedUser, phonePtr, hash, now).Scan(&accountID)
 	if err != nil {
@@ -111,11 +123,12 @@ func (r *AccountRepository) RegisterPlayer(
 	}
 
 	return &PlayerAccountInfo{
-		ID:          accountID,
-		PlayerID:    playerID,
-		Username:    trimmedUser,
-		DisplayName: trimmedName,
-		Role:        "PLAYER",
+		ID:             accountID,
+		PlayerID:       playerID,
+		Username:       trimmedUser,
+		DisplayName:    trimmedName,
+		Role:           "PLAYER",
+		ApprovalStatus: "PENDING",
 	}, nil
 }
 
@@ -128,13 +141,15 @@ func (r *AccountRepository) Authenticate(ctx context.Context, username, password
 
 	var info PlayerAccountInfo
 	var storedHash string
+	var acceptedNotified bool
 	err := r.pool.QueryRow(ctx, `
-		SELECT pa.id, pa.player_id, pa.username, p.display_name, pa.role, pa.password_hash
+		SELECT pa.id, pa.player_id, pa.username, p.display_name, pa.role, pa.password_hash,
+		       COALESCE(pa.approval_status, 'APPROVED'), COALESCE(pa.accepted_notified, true)
 		FROM player_accounts pa
 		JOIN players p ON p.id = pa.player_id
 		WHERE pa.username = $1 OR ($2 != '' AND RIGHT(COALESCE(pa.phone, ''), 10) = RIGHT($2, 10))
 		LIMIT 1
-	`, trimmedUser, cleanPhone).Scan(&info.ID, &info.PlayerID, &info.Username, &info.DisplayName, &info.Role, &storedHash)
+	`, trimmedUser, cleanPhone).Scan(&info.ID, &info.PlayerID, &info.Username, &info.DisplayName, &info.Role, &storedHash, &info.ApprovalStatus, &acceptedNotified)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrInvalidCredentials
@@ -144,6 +159,16 @@ func (r *AccountRepository) Authenticate(ctx context.Context, username, password
 
 	if !verifyPassword(password, storedHash) {
 		return nil, ErrInvalidCredentials
+	}
+	if strings.EqualFold(info.ApprovalStatus, "PENDING") {
+		return nil, ErrPendingApproval
+	}
+	if strings.EqualFold(info.ApprovalStatus, "REJECTED") {
+		return nil, ErrJoinRejected
+	}
+	if !acceptedNotified {
+		info.JustAccepted = true
+		_, _ = r.pool.Exec(ctx, `UPDATE player_accounts SET accepted_notified = true WHERE id = $1`, info.ID)
 	}
 
 	return &info, nil
@@ -157,7 +182,10 @@ func (r *AccountRepository) EnsureAdminPlayer(ctx context.Context, adminName str
 	}
 	var playerID string
 	err := r.pool.QueryRow(ctx, `
-		SELECT id FROM players WHERE LOWER(display_name) = LOWER($1) LIMIT 1
+		SELECT id FROM players
+		WHERE notes = 'Community Admin' OR LOWER(display_name) = LOWER($1)
+		ORDER BY CASE WHEN notes = 'Community Admin' THEN 0 ELSE 1 END
+		LIMIT 1
 	`, name).Scan(&playerID)
 	if err == nil {
 		return playerID, nil
@@ -325,7 +353,7 @@ func (r *AccountRepository) ChangePassword(ctx context.Context, username, role, 
 }
 
 // ClaimProfile verifies that a pre-seeded player's phone matches and creates their 4-digit PIN login.
-func (r *AccountRepository) ClaimProfile(ctx context.Context, playerID, phone, pin string) (*PlayerAccountInfo, error) {
+func (r *AccountRepository) ClaimProfile(ctx context.Context, playerID, phone, pin string, age *int) (*PlayerAccountInfo, error) {
 	cleanPhone := normalizePhone(phone)
 	if strings.TrimSpace(playerID) == "" || len(cleanPhone) < 10 || len(pin) < 4 {
 		return nil, errors.New("player_id, valid phone number (10+ digits), and 4-digit PIN are required")
@@ -368,12 +396,15 @@ func (r *AccountRepository) ClaimProfile(ctx context.Context, playerID, phone, p
 	now := time.Now().UTC()
 	var accountID string
 	err = r.pool.QueryRow(ctx, `
-		INSERT INTO player_accounts (player_id, username, phone, password_hash, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, 'PLAYER', $5, $5)
+		INSERT INTO player_accounts (player_id, username, phone, password_hash, role, approval_status, accepted_notified, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, 'PLAYER', 'APPROVED', true, $5, $5)
 		RETURNING id
 	`, playerID, username, &cleanPhone, hash, now).Scan(&accountID)
 	if err != nil {
 		return nil, fmt.Errorf("failed claiming profile: %w", err)
+	}
+	if age != nil && *age >= 10 && *age <= 80 {
+		_, _ = r.pool.Exec(ctx, `UPDATE players SET age = $1, updated_at = $2 WHERE id = $3`, *age, now, playerID)
 	}
 
 	return &PlayerAccountInfo{
@@ -449,6 +480,87 @@ func (r *AccountRepository) UpdateOwnProfile(ctx context.Context, playerID strin
 		return "", nil, err
 	}
 	return currentName, currentAvatar, nil
+}
+
+func (r *AccountRepository) GetPlayerDisplayName(ctx context.Context, playerID string) string {
+	if strings.TrimSpace(playerID) == "" {
+		return ""
+	}
+	var name string
+	if err := r.pool.QueryRow(ctx, `SELECT display_name FROM players WHERE id = $1`, playerID).Scan(&name); err == nil {
+		return strings.TrimSpace(name)
+	}
+	return ""
+}
+
+func (r *AccountRepository) ListPendingJoinRequests(ctx context.Context) ([]PendingJoinRequest, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.id, p.display_name, COALESCE(pa.phone, p.pre_phone, ''), p.age, pa.created_at
+		FROM player_accounts pa
+		JOIN players p ON p.id = pa.player_id
+		WHERE pa.approval_status = 'PENDING'
+		ORDER BY pa.created_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := make([]PendingJoinRequest, 0)
+	for rows.Next() {
+		var item PendingJoinRequest
+		if err := rows.Scan(&item.PlayerID, &item.DisplayName, &item.Phone, &item.Age, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		list = append(list, item)
+	}
+	return list, nil
+}
+
+func (r *AccountRepository) DecideJoinRequest(ctx context.Context, playerID string, approve bool) error {
+	now := time.Now().UTC()
+	if approve {
+		if _, err := r.pool.Exec(ctx, `
+			UPDATE player_accounts SET approval_status = 'APPROVED', accepted_notified = false, updated_at = $1 WHERE player_id = $2
+		`, now, playerID); err != nil {
+			return err
+		}
+		_, err := r.pool.Exec(ctx, `
+			UPDATE players SET is_active = true, notes = 'Community Member', updated_at = $1 WHERE id = $2
+		`, now, playerID)
+		return err
+	}
+	_, err := r.pool.Exec(ctx, `
+		UPDATE player_accounts SET approval_status = 'REJECTED', updated_at = $1 WHERE player_id = $2
+	`, now, playerID)
+	return err
+}
+
+func (r *AccountRepository) CheckPendingStatusByPhone(ctx context.Context, phone string) (status string, justAccepted bool, displayName string, err error) {
+	clean := normalizePhone(phone)
+	if len(clean) < 10 {
+		return "NOT_FOUND", false, "", nil
+	}
+	last10 := clean[len(clean)-10:]
+	var accID string
+	var notified bool
+	err = r.pool.QueryRow(ctx, `
+		SELECT pa.id, COALESCE(pa.approval_status, 'APPROVED'), COALESCE(pa.accepted_notified, true), p.display_name
+		FROM player_accounts pa
+		JOIN players p ON p.id = pa.player_id
+		WHERE RIGHT(COALESCE(pa.phone, ''), 10) = $1
+		LIMIT 1
+	`, last10).Scan(&accID, &status, &notified, &displayName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "NOT_FOUND", false, "", nil
+	}
+	if err != nil {
+		return "", false, "", err
+	}
+	if status == "APPROVED" && !notified {
+		justAccepted = true
+		_, _ = r.pool.Exec(ctx, `UPDATE player_accounts SET accepted_notified = true WHERE id = $1`, accID)
+	}
+	return status, justAccepted, displayName, nil
 }
 
 func normalizePhone(raw string) string {

@@ -1,0 +1,3 @@
+ALTER TABLE player_accounts
+    ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'APPROVED',
+    ADD COLUMN IF NOT EXISTS accepted_notified BOOLEAN NOT NULL DEFAULT true;

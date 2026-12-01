@@ -114,6 +114,7 @@ func main() {
 	r.Post("/api/v1/auth/phone-lookup", authHandler.PhoneLookup)
 	r.Post("/api/v1/auth/claim-profile", authHandler.ClaimProfile)
 	r.Post("/api/v1/auth/reset-pin", authHandler.ResetPin)
+	r.Post("/api/v1/auth/pending-status", authHandler.PendingStatus)
 	if playerHandler != nil {
 		r.Get("/api/v1/players", playerHandler.List)
 		r.Get("/api/v1/players/{id}", playerHandler.Get)
@@ -162,6 +163,8 @@ func main() {
 			if playDateHandler != nil {
 				admin.Post("/api/v1/play-dates/toggle", playDateHandler.Toggle)
 			}
+			admin.Get("/api/v1/admin/join-requests", authHandler.ListJoinRequests)
+			admin.Post("/api/v1/admin/join-requests/{playerId}/decide", authHandler.DecideJoinRequest)
 			if playerHandler != nil {
 				admin.Post("/api/v1/players", playerHandler.Create)
 				admin.Patch("/api/v1/players/{id}", playerHandler.Update)
