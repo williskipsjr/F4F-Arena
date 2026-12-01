@@ -33,7 +33,7 @@ fun AuthBottomSheet(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSignIn: (usernameOrPhone: String, password: String) -> Unit,
-    onClaimProfile: (playerId: String, phone: String, pin: String) -> Unit,
+    onClaimProfile: (playerId: String, phone: String, age: Int?, pin: String) -> Unit,
     onSignUp: (name: String, phone: String, age: Int, pin: String, firebaseIdToken: String?) -> Unit,
     onResetPin: (username: String, phone: String, newPin: String) -> Unit
 ) {
@@ -224,7 +224,7 @@ fun AuthBottomSheet(
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = if (phoneStage == PhoneStage.FOUND_CLAIM) {
-                                            "We found your profile in the squad. Set a 4-digit PIN to continue."
+                                            "We found your profile in the squad. Enter your age & set a 4-digit PIN."
                                         } else {
                                             "Enter your 4-digit PIN to sign in."
                                         },
@@ -234,6 +234,18 @@ fun AuthBottomSheet(
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
+                            if (phoneStage == PhoneStage.FOUND_CLAIM) {
+                                OutlinedTextField(
+                                    value = ageText,
+                                    onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) ageText = it; localError = null },
+                                    label = { Text("Age") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(10.dp))
+                            }
                             OutlinedTextField(
                                 value = secret,
                                 onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) secret = it; localError = null },
@@ -318,7 +330,8 @@ fun AuthBottomSheet(
                 AuthMode.RESET_PIN -> !busy && username.isNotBlank() && phoneDigits.length >= 10 && secret.length == 4
                 AuthMode.SIGN_UP -> when (phoneStage) {
                     PhoneStage.ENTER_PHONE -> !busy && phoneDigits.length >= 10
-                    PhoneStage.FOUND_CLAIM, PhoneStage.FOUND_LOGIN -> !busy && secret.length == 4
+                    PhoneStage.FOUND_CLAIM -> !busy && (parsedAge in 10..80) && secret.length == 4
+                    PhoneStage.FOUND_LOGIN -> !busy && secret.length == 4
                     PhoneStage.NEW_PLAYER -> !busy && name.isNotBlank() && (parsedAge in 10..80) && secret.length == 4
                 }
             }
@@ -360,7 +373,7 @@ fun AuthBottomSheet(
                             }
                             PhoneStage.FOUND_CLAIM -> {
                                 val pid = lookupResult?.playerId ?: return@PrimaryLimePillButton
-                                onClaimProfile(pid, phone.trim(), secret)
+                                onClaimProfile(pid, phone.trim(), parsedAge, secret)
                             }
                             PhoneStage.FOUND_LOGIN -> {
                                 val last10 = phoneDigits.takeLast(10)

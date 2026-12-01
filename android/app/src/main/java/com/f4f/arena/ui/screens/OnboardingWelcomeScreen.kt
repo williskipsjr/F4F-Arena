@@ -114,3 +114,72 @@ fun OnboardingWelcomeScreen(
         }
     }
 }
+
+@Composable
+fun PendingApprovalScreen(
+    isChecking: Boolean = false,
+    onCheckStatus: () -> Unit,
+    onBrowseAsGuest: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(F4FColors.HeroVerticalBrush)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = Color.White,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.f4f_app_logo),
+                    contentDescription = "F4F Arena Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                )
+                Text(
+                    text = "Approval Requested",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = F4FColors.ForestDeep
+                )
+                Text(
+                    text = "Requesting admin to accept your new profile into the community. You'll be notified once approved.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = F4FColors.TextSecondary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+                PrimaryLimePillButton(
+                    text = if (isChecking) "Checking..." else "Check Approval Status",
+                    enabled = !isChecking,
+                    onClick = onCheckStatus,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = onBrowseAsGuest,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text(
+                        "Browse as a guest",
+                        fontWeight = FontWeight.SemiBold,
+                        color = F4FColors.ForestDeep
+                    )
+                }
+            }
+        }
+    }
+}

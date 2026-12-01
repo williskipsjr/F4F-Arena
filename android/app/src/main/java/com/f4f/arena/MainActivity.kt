@@ -86,6 +86,10 @@ private fun F4FArenaApp(
     var feedbackItems by remember { mutableStateOf<List<FeedbackItemUi>>(emptyList()) }
     var isSubmittingFeedback by remember { mutableStateOf(false) }
     var markedPlayDates by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingJoinRequests by remember { mutableStateOf<List<com.f4f.arena.data.model.PendingJoinRequestItem>>(emptyList()) }
+    var checkingApproval by remember { mutableStateOf(false) }
+    val pendingPhone by SessionManager.pendingPhone.collectAsState()
+    val acceptedMessage by SessionManager.acceptedMessage.collectAsState()
 
     var showCreatePollModal by remember { mutableStateOf(false) }
     var createPollLoading by remember { mutableStateOf(false) }
@@ -252,9 +256,32 @@ private fun F4FArenaApp(
         }
     }
 
+    fun loadPendingJoinRequests() {
+        if (!isAdmin) return
+        scope.launch {
+            try {
+                val res = NetworkClient.authApi.listJoinRequests(SessionManager.getBearerToken())
+                if (res.isSuccessful && res.body() != null) {
+                    pendingJoinRequests = res.body()!!.data
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         loadFeedback()
         loadPlayDates()
+    }
+
+    LaunchedEffect(isAdmin) {
+        if (isAdmin) loadPendingJoinRequests() else pendingJoinRequests = emptyList()
+    }
+
+    LaunchedEffect(pendingPhone) {
+        if (pendingPhone != null) {
+            SessionManager.checkPendingApprovalStatus()
+        }
     }
 
     LaunchedEffect(authPromptRequired) {
@@ -355,6 +382,25 @@ private fun F4FArenaApp(
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
+            !isLoggedIn && !skippedOnboarding && pendingPhone != null -> {
+                PendingApprovalScreen(
+                    isChecking = checkingApproval,
+                    onCheckStatus = {
+                        scope.launch {
+                            checkingApproval = true
+                            val st = SessionManager.checkPendingApprovalStatus()
+                            checkingApproval = false
+                            if (st == "PENDING") {
+                                snackbarHostState.showSnackbar("Still waiting for admin approval.")
+                            } else if (st == "REJECTED") {
+                                snackbarHostState.showSnackbar("Your request was declined by the admin.")
+                            }
+                        }
+                    },
+                    onBrowseAsGuest = { skippedOnboarding = true }
+                )
+            }
+
             !isLoggedIn && !skippedOnboarding -> {
                 OnboardingWelcomeScreen(
                     onContinueClick = {
@@ -567,6 +613,27 @@ private fun F4FArenaApp(
                         RosterScreen(
                             players = uiPlayers,
                             isAdmin = isAdmin,
+                            pendingJoinRequests = pendingJoinRequests,
+                            onDecideJoinRequest = { pid, approve ->
+                                scope.launch {
+                                    try {
+                                        val res = NetworkClient.authApi.decideJoinRequest(
+                                            SessionManager.getBearerToken(),
+                                            pid,
+                                            com.f4f.arena.data.model.DecideJoinRequest(approve)
+                                        )
+                                        if (res.isSuccessful) {
+                                            pendingJoinRequests = pendingJoinRequests.filterNot { it.playerId == pid }
+                                            rosterViewModel.loadRoster()
+                                            snackbarHostState.showSnackbar(
+                                                if (approve) "Player accepted into the community!" else "Join request declined."
+                                            )
+                                        }
+                                    } catch (e: Exception) {
+                                        snackbarHostState.showSnackbar(e.localizedMessage ?: "Action failed")
+                                    }
+                                }
+                            },
                             onEditPlayer = { playerUi ->
                                 editingPlayer = rawPlayers.firstOrNull { it.id == playerUi.id }
                             },
@@ -658,6 +725,31 @@ private fun F4FArenaApp(
         )
     }
 
+    if (acceptedMessage != null) {
+        AlertDialog(
+            onDismissRequest = { SessionManager.consumeAcceptedMessage() },
+            title = { Text("Welcome to F4F Arena!") },
+            text = { Text(acceptedMessage ?: "You have been accepted in the community.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        SessionManager.consumeAcceptedMessage()
+                        if (!isLoggedIn) {
+                            authInitialSignUp = false
+                            showAuthSheet = true
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = com.f4f.arena.ui.theme.F4FColors.ForestDeep)
+                ) {
+                    Text(
+                        if (isLoggedIn) "Awesome!" else "Sign In Now",
+                        color = com.f4f.arena.ui.theme.F4FColors.PitchLime
+                    )
+                }
+            }
+        )
+    }
+
     if (showAuthSheet) {
         AuthBottomSheet(
             initialSignUp = authInitialSignUp,
@@ -678,11 +770,11 @@ private fun F4FArenaApp(
                     }
                 }
             },
-            onClaimProfile = { playerId, phone, pin ->
+            onClaimProfile = { playerId, phone, age, pin ->
                 scope.launch {
                     authLoading = true
                     authError = null
-                    val res = SessionManager.claimProfile(playerId, phone, pin)
+                    val res = SessionManager.claimProfile(playerId, phone, pin, age)
                     authLoading = false
                     if (res.isSuccess) {
                         showAuthSheet = false
@@ -699,12 +791,14 @@ private fun F4FArenaApp(
                     authError = null
                     val res = SessionManager.register(name, phone, age, pin, firebaseIdToken)
                     authLoading = false
-                    if (res.isSuccess) {
+                    res.onSuccess { isPending ->
                         showAuthSheet = false
-                        matchViewModel.loadMatches()
-                        rosterViewModel.loadRoster()
-                    } else {
-                        authError = res.exceptionOrNull()?.message ?: "Sign up failed"
+                        if (!isPending) {
+                            matchViewModel.loadMatches()
+                            rosterViewModel.loadRoster()
+                        }
+                    }.onFailure { err ->
+                        authError = err.message ?: "Sign up failed"
                     }
                 }
             },
