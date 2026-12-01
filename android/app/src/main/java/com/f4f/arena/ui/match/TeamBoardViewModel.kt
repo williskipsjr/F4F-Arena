@@ -211,4 +211,27 @@ class TeamBoardViewModel(
             }
         }
     }
+
+    fun updateScores(scores: Map<String, Int>, token: String = com.f4f.arena.data.auth.SessionManager.getBearerToken()) {
+        val matchId = currentMatchId ?: return
+        viewModelScope.launch {
+            val state = (_uiState.value as? TeamBoardUiState.Success) ?: return@launch
+            _uiState.value = state.copy(isMutating = true)
+
+            val result = repository.updateScores(token, matchId, scores)
+            result.onSuccess { updatedData ->
+                _uiState.value = TeamBoardUiState.Success(
+                    data = updatedData,
+                    isMutating = false,
+                    selectedPlayerForSwap = null,
+                    bannerMessage = "Match score updated!"
+                )
+            }.onFailure { err ->
+                _uiState.value = state.copy(
+                    isMutating = false,
+                    bannerMessage = "Score update failed: ${err.message}"
+                )
+            }
+        }
+    }
 }

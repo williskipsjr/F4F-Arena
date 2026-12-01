@@ -91,6 +91,10 @@ func (m *mockTeamStore) MovePlayer(ctx context.Context, matchID string, input do
 	return nil
 }
 
+func (m *mockTeamStore) UpdateTeamScores(ctx context.Context, matchID string, scores map[string]int, updatedBy string) error {
+	return nil
+}
+
 func (m *mockTeamStore) FinaliseMatch(ctx context.Context, matchID string) error {
 	if m.response != nil {
 		m.response.Status = domain.StatusFinalised

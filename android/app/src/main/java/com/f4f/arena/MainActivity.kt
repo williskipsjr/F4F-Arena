@@ -233,25 +233,26 @@ private fun F4FArenaApp(
         }
     }
 
-    fun togglePlayDate(dateStr: String) {
+    fun confirmPlayDates(newDates: Set<String>) {
         if (!isAdmin) return
-        val wasMarked = dateStr in markedPlayDates
-        markedPlayDates = if (wasMarked) markedPlayDates - dateStr else markedPlayDates + dateStr
+        val previous = markedPlayDates
+        markedPlayDates = newDates
         scope.launch {
             try {
-                val res = NetworkClient.playDateApi.togglePlayDate(
+                val res = NetworkClient.playDateApi.setPlayDates(
                     SessionManager.getBearerToken(),
-                    com.f4f.arena.data.model.TogglePlayDateRequest(dateStr)
+                    com.f4f.arena.data.model.SetPlayDatesRequest(newDates.sorted())
                 )
                 if (res.isSuccessful && res.body() != null) {
                     markedPlayDates = res.body()!!.data.map { it.date }.toSet()
+                    snackbarHostState.showSnackbar("Play dates updated!")
                 } else {
-                    markedPlayDates = if (wasMarked) markedPlayDates + dateStr else markedPlayDates - dateStr
-                    snackbarHostState.showSnackbar("Failed to update play date (HTTP ${res.code()})")
+                    markedPlayDates = previous
+                    snackbarHostState.showSnackbar("Failed to update play dates (HTTP ${res.code()})")
                 }
             } catch (e: Exception) {
-                markedPlayDates = if (wasMarked) markedPlayDates + dateStr else markedPlayDates - dateStr
-                snackbarHostState.showSnackbar(e.localizedMessage ?: "Failed to update play date")
+                markedPlayDates = previous
+                snackbarHostState.showSnackbar(e.localizedMessage ?: "Failed to update play dates")
             }
         }
     }
@@ -424,6 +425,7 @@ private fun F4FArenaApp(
                                 name = t.teamName,
                                 kitColorName = t.bibColor ?: "Bibs",
                                 kitColorHex = bibHex(t.bibColor),
+                                score = t.score,
                                 players = t.players.map { p ->
                                     TeamSlotUi(
                                         playerId = p.id,
@@ -445,6 +447,9 @@ private fun F4FArenaApp(
                         },
                         isAdmin = isAdmin,
                         isFinalised = data.status == MatchStatus.FINALISED,
+                        isEnded = data.status == MatchStatus.COMPLETED,
+                        isLoggedIn = isLoggedIn,
+                        scoreUpdatedBy = data.scoreUpdatedBy,
                         isGenerating = tbSuccess.isGenerating,
                         swapSourcePlayerId = tbSuccess.selectedPlayerForSwap?.id,
                         onBack = { activeTeamBoardMatchId = null },
@@ -476,6 +481,9 @@ private fun F4FArenaApp(
                         },
                         onToggleFinalise = {
                             teamBoardViewModel.finaliseMatch()
+                        },
+                        onUpdateScores = { scores ->
+                            teamBoardViewModel.updateScores(scores)
                         },
                         onOpenExport = { showWhatsAppDialog = true }
                     )
@@ -559,7 +567,7 @@ private fun F4FArenaApp(
                                 featuredPoll = featuredPoll,
                                 recentEndedMatch = recentEndedMatch,
                                 markedPlayDates = markedPlayDates,
-                                onTogglePlayDate = { dateStr -> togglePlayDate(dateStr) },
+                                onConfirmPlayDates = { dates -> confirmPlayDates(dates) },
                                 onSearchChange = { searchQuery = it },
                                 onAvatarClick = {
                                     if (isLoggedIn) selectedTab = F4FBottomTab.SYSTEM else showAuthSheet = true

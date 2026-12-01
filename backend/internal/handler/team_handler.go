@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/williskipsjr/f4f-arena/backend/internal/auth"
 	"github.com/williskipsjr/f4f-arena/backend/internal/domain"
 	"github.com/williskipsjr/f4f-arena/backend/internal/matchmaker"
 	"github.com/williskipsjr/f4f-arena/backend/internal/service"
@@ -231,4 +232,31 @@ func (h *TeamHandler) GetWhatsAppExport(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"data": resp,
 	})
+}
+
+func (h *TeamHandler) UpdateScores(w http.ResponseWriter, r *http.Request) {
+	matchID := chi.URLParam(r, "id")
+	if matchID == "" {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "Match ID is required")
+		return
+	}
+	var input domain.UpdateScoresInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil || len(input.Scores) == 0 {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "Valid scores map is required")
+		return
+	}
+	updatedBy := "Member"
+	if claims, ok := r.Context().Value(auth.AdminContextKey).(*auth.Claims); ok && claims != nil {
+		if claims.PlayerID != "" {
+			updatedBy = "player:" + claims.PlayerID
+		} else if claims.Username != "" {
+			updatedBy = claims.Username
+		}
+	}
+	resp, err := h.teamService.UpdateScores(r.Context(), matchID, input.Scores, updatedBy)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"data": resp})
 }

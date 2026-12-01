@@ -39,7 +39,7 @@ fun HomeDashboardScreen(
     featuredPoll: MatchCardUi?,
     recentEndedMatch: MatchCardUi?,
     markedPlayDates: Set<String> = emptySet(),
-    onTogglePlayDate: (String) -> Unit = {},
+    onConfirmPlayDates: (Set<String>) -> Unit = {},
     onSearchChange: (String) -> Unit,
     onAvatarClick: () -> Unit,
     onVote: (matchId: String, voteIn: Boolean) -> Unit,
@@ -62,7 +62,7 @@ fun HomeDashboardScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(420.dp)
+                .height(480.dp)
                 .background(F4FColors.HeroVerticalBrush)
         )
 
@@ -135,7 +135,7 @@ fun HomeDashboardScreen(
                     MiniPlayCalendarCard(
                         markedDates = markedPlayDates,
                         isAdmin = isAdmin,
-                        onToggleDate = onTogglePlayDate
+                        onConfirmDates = onConfirmPlayDates
                     )
 
                     Spacer(Modifier.height(14.dp))
@@ -343,17 +343,36 @@ private fun FeaturedPollCard(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.clickable(onClick = onOpenVoters)
             ) {
                 VoterAvatarStack(initials = poll.voterInitials)
-                if (poll.voterInitials.isNotEmpty()) {
-                    Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFDCFCE7))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "${poll.inCount} IN",
+                        color = Color(0xFF166534),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
+                    )
                 }
-                Text(
-                    text = "${poll.inCount} IN · ${poll.outCount} OUT",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = F4FColors.TextPrimary
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFFEE2E2))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "${poll.outCount} OUT",
+                        color = Color(0xFF991B1B),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -695,10 +714,11 @@ private fun MatchdayQuickStatusRow(
 private fun MiniPlayCalendarCard(
     markedDates: Set<String>,
     isAdmin: Boolean,
-    onToggleDate: (String) -> Unit
+    onConfirmDates: (Set<String>) -> Unit
 ) {
     var monthOffset by remember { mutableStateOf(0) }
     var selectedHint by remember { mutableStateOf<String?>(null) }
+    var showPickerDialog by remember { mutableStateOf(false) }
 
     val todayKey = remember {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().time)
@@ -714,7 +734,6 @@ private fun MiniPlayCalendarCard(
         SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
     }
     val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-    // Convert Sunday=1..Saturday=7 -> Monday=0..Sunday=6
     val firstDayOffset = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
     val year = cal.get(Calendar.YEAR)
     val monthOneBased = cal.get(Calendar.MONTH) + 1
@@ -724,7 +743,7 @@ private fun MiniPlayCalendarCard(
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = Color.White.copy(alpha = 0.14f),
+        color = Color(0xFF123520).copy(alpha = 0.92f),
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
@@ -750,7 +769,10 @@ private fun MiniPlayCalendarCard(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     IconButton(
                         onClick = { monthOffset-- },
                         modifier = Modifier.size(30.dp)
@@ -773,6 +795,22 @@ private fun MiniPlayCalendarCard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                    if (isAdmin) {
+                        IconButton(
+                            onClick = { showPickerDialog = true },
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        ) {
+                            Icon(
+                                Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = "Set play dates",
+                                tint = F4FColors.PitchLime,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -782,7 +820,7 @@ private fun MiniPlayCalendarCard(
                 listOf("M", "T", "W", "T", "F", "S", "S").forEach { dayLabel ->
                     Text(
                         text = dayLabel,
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = Color.White.copy(alpha = 0.72f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
@@ -820,19 +858,13 @@ private fun MiniPlayCalendarCard(
                                         .background(if (isMarked) F4FColors.PitchLime else Color.Transparent)
                                         .then(
                                             if (isToday && !isMarked) {
-                                                Modifier.border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                                Modifier.border(1.dp, Color.White.copy(alpha = 0.75f), CircleShape)
                                             } else {
                                                 Modifier
                                             }
                                         )
-                                        .clickable {
-                                            if (isAdmin) {
-                                                onToggleDate(dateKey)
-                                            } else if (isMarked) {
-                                                selectedHint = "Match likely on $dateKey"
-                                            } else {
-                                                selectedHint = null
-                                            }
+                                        .clickable(enabled = isMarked) {
+                                            selectedHint = "Match likely on $dateKey"
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -851,7 +883,7 @@ private fun MiniPlayCalendarCard(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -864,12 +896,143 @@ private fun MiniPlayCalendarCard(
                 )
                 Text(
                     text = selectedHint
-                        ?: if (isAdmin) "Tap any date to mark/unmark likely match days"
+                        ?: if (isAdmin) "Tap ▾ above to set & confirm likely play dates"
                         else "Highlighted = Likely match day",
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 11.sp
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
     }
+
+    if (showPickerDialog && isAdmin) {
+        PlayDatesPickerDialog(
+            initialDates = markedDates,
+            initialMonthOffset = monthOffset,
+            onDismiss = { showPickerDialog = false },
+            onConfirm = { updated ->
+                showPickerDialog = false
+                onConfirmDates(updated)
+            }
+        )
+    }
+}
+
+@Composable
+private fun PlayDatesPickerDialog(
+    initialDates: Set<String>,
+    initialMonthOffset: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Set<String>) -> Unit
+) {
+    var draftDates by remember { mutableStateOf(initialDates) }
+    var monthOffset by remember { mutableStateOf(initialMonthOffset) }
+
+    val cal = remember(monthOffset) {
+        Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, monthOffset)
+        }
+    }
+    val monthTitle = remember(monthOffset) {
+        SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
+    }
+    val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val firstDayOffset = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val year = cal.get(Calendar.YEAR)
+    val monthOneBased = cal.get(Calendar.MONTH) + 1
+    val rowsCount = (firstDayOffset + daysInMonth + 6) / 7
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set Likely Play Dates", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { monthOffset-- }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous")
+                    }
+                    Text(monthTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { monthOffset++ }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Next")
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf("M", "T", "W", "T", "F", "S", "S").forEach { d ->
+                        Text(
+                            text = d,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = F4FColors.TextSecondary,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+
+                for (rowIdx in 0 until rowsCount) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        for (colIdx in 0 until 7) {
+                            val dayNum = rowIdx * 7 + colIdx - firstDayOffset + 1
+                            if (dayNum in 1..daysInMonth) {
+                                val dateKey = String.format(Locale.US, "%04d-%02d-%02d", year, monthOneBased, dayNum)
+                                val selected = dateKey in draftDates
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) F4FColors.ForestDeep else Color.Transparent)
+                                            .clickable {
+                                                draftDates = if (selected) draftDates - dateKey else draftDates + dateKey
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = dayNum.toString(),
+                                            color = if (selected) F4FColors.PitchLime else F4FColors.TextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f).height(34.dp))
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "${draftDates.size} date(s) selected",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = F4FColors.ForestMid
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(draftDates) },
+                colors = ButtonDefaults.buttonColors(containerColor = F4FColors.ForestDeep)
+            ) {
+                Text("Confirm", color = F4FColors.PitchLime, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }

@@ -147,7 +147,9 @@ func (r *AccountRepository) Authenticate(ctx context.Context, username, password
 		       COALESCE(pa.approval_status, 'APPROVED'), COALESCE(pa.accepted_notified, true)
 		FROM player_accounts pa
 		JOIN players p ON p.id = pa.player_id
-		WHERE pa.username = $1 OR ($2 != '' AND RIGHT(COALESCE(pa.phone, ''), 10) = RIGHT($2, 10))
+		WHERE LOWER(pa.username) = $1
+		   OR ($2 != '' AND RIGHT(REGEXP_REPLACE(COALESCE(pa.phone, ''), '[^0-9]', '', 'g'), 10) = RIGHT($2, 10))
+		   OR ($2 != '' AND RIGHT(REGEXP_REPLACE(COALESCE(p.pre_phone, ''), '[^0-9]', '', 'g'), 10) = RIGHT($2, 10))
 		LIMIT 1
 	`, trimmedUser, cleanPhone).Scan(&info.ID, &info.PlayerID, &info.Username, &info.DisplayName, &info.Role, &storedHash, &info.ApprovalStatus, &acceptedNotified)
 	if err != nil {
@@ -226,19 +228,30 @@ func verifyPassword(password, stored string) bool {
 	return subtle.ConstantTimeCompare([]byte(computed), []byte(parts[1])) == 1
 }
 
-// ResetPinByPhone verifies username + registered phone number and updates the player's PIN/password.
+// ResetPinByPhone verifies username/phone + registered phone number and updates the player's PIN/password.
 func (r *AccountRepository) ResetPinByPhone(ctx context.Context, username, phone, newPassword string) error {
 	trimmedUser := strings.ToLower(strings.TrimSpace(username))
+	userDigits := normalizePhone(username)
 	cleanPhone := normalizePhone(phone)
-	if trimmedUser == "" || len(cleanPhone) < 10 || len(newPassword) < 4 {
-		return errors.New("username, registered phone number (10+ digits), and new PIN (min 4 chars) are required")
+	if len(cleanPhone) < 10 || len(newPassword) < 4 {
+		return errors.New("registered phone number (10+ digits) and new PIN (min 4 chars) are required")
+	}
+	if trimmedUser == "" {
+		trimmedUser = cleanPhone[len(cleanPhone)-10:]
+		userDigits = cleanPhone
 	}
 
 	var accountID string
 	var storedPhone *string
 	err := r.pool.QueryRow(ctx, `
-		SELECT id, phone FROM player_accounts WHERE username = $1
-	`, trimmedUser).Scan(&accountID, &storedPhone)
+		SELECT pa.id, COALESCE(NULLIF(pa.phone, ''), p.pre_phone)
+		FROM player_accounts pa
+		JOIN players p ON p.id = pa.player_id
+		WHERE LOWER(pa.username) = $1
+		   OR ($2 != '' AND RIGHT(REGEXP_REPLACE(COALESCE(pa.phone, ''), '[^0-9]', '', 'g'), 10) = RIGHT($2, 10))
+		   OR ($2 != '' AND RIGHT(REGEXP_REPLACE(COALESCE(p.pre_phone, ''), '[^0-9]', '', 'g'), 10) = RIGHT($2, 10))
+		LIMIT 1
+	`, trimmedUser, userDigits).Scan(&accountID, &storedPhone)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInvalidCredentials

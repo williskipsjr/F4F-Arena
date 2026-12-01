@@ -20,3 +20,7 @@ data class TogglePlayDateResponse(
     @SerializedName("marked") val marked: Boolean,
     @SerializedName("data") val data: List<PlayDateItem>
 )
+
+data class SetPlayDatesRequest(
+    @SerializedName("dates") val dates: List<String>
+)

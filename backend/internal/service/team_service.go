@@ -15,6 +15,7 @@ type TeamStore interface {
 	SwapPlayers(ctx context.Context, matchID, playerAID, playerBID string) error
 	MovePlayer(ctx context.Context, matchID string, input domain.MovePlayerInput) error
 	FinaliseMatch(ctx context.Context, matchID string) error
+	UpdateTeamScores(ctx context.Context, matchID string, scores map[string]int, updatedBy string) error
 }
 
 type GenerateTeamsOptions struct {
@@ -31,6 +32,7 @@ type TeamService interface {
 	MovePlayer(ctx context.Context, matchID string, input domain.MovePlayerInput) (*domain.MatchTeamsResponse, error)
 	FinaliseMatch(ctx context.Context, matchID string) (*domain.MatchTeamsResponse, error)
 	GetWhatsAppExport(ctx context.Context, matchID string) (*domain.WhatsAppExportResponse, error)
+	UpdateScores(ctx context.Context, matchID string, scores map[string]int, updatedBy string) (*domain.MatchTeamsResponse, error)
 }
 
 type teamService struct {
@@ -175,6 +177,13 @@ func (s *teamService) FinaliseMatch(ctx context.Context, matchID string) (*domai
 		return nil, err
 	}
 
+	return s.teamRepo.GetTeamsByMatchID(ctx, matchID)
+}
+
+func (s *teamService) UpdateScores(ctx context.Context, matchID string, scores map[string]int, updatedBy string) (*domain.MatchTeamsResponse, error) {
+	if err := s.teamRepo.UpdateTeamScores(ctx, matchID, scores, updatedBy); err != nil {
+		return nil, err
+	}
 	return s.teamRepo.GetTeamsByMatchID(ctx, matchID)
 }
 

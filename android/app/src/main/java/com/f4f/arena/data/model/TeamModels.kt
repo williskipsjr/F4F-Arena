@@ -34,6 +34,7 @@ data class TeamDetail(
     @SerializedName("team_number") val teamNumber: Int,
     @SerializedName("team_name") val teamName: String,
     @SerializedName("bib_color") val bibColor: String? = null,
+    @SerializedName("score") val score: Int = 0,
     @SerializedName("players") val players: List<TeamPlayerDetail> = emptyList(),
     @SerializedName("position_counts") val positionCounts: Map<String, Int> = emptyMap()
 )
@@ -49,7 +50,13 @@ data class MatchTeamsData(
     @SerializedName("warnings") val warnings: List<String> = emptyList(),
     @SerializedName("total_attendees") val totalAttendees: Int,
     @SerializedName("assigned_count") val assignedCount: Int,
-    @SerializedName("substitutes_count") val substitutesCount: Int
+    @SerializedName("substitutes_count") val substitutesCount: Int,
+    @SerializedName("score_updated_by") val scoreUpdatedBy: String? = null,
+    @SerializedName("score_updated_at") val scoreUpdatedAt: String? = null
+)
+
+data class UpdateScoresRequest(
+    @SerializedName("scores") val scores: Map<String, Int>
 )
 
 data class MatchTeamsResponse(

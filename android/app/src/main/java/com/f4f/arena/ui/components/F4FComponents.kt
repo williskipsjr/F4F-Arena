@@ -122,8 +122,8 @@ fun GlassSearchBar(
             .fillMaxWidth()
             .height(50.dp)
             .clip(RoundedCornerShape(25.dp))
-            .background(Color.White.copy(alpha = 0.16f))
-            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(25.dp))
+            .background(Color(0xFF123520).copy(alpha = 0.88f))
+            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(25.dp))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

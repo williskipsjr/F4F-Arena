@@ -37,8 +37,8 @@ android {
         applicationId = "com.f4f.arena"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
         base.archivesName.set("f4f-arena-v$versionName")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

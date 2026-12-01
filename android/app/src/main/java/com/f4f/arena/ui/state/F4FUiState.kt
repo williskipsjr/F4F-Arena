@@ -109,6 +109,7 @@ data class GeneratedTeamUi(
     val name: String,
     val kitColorName: String,
     val kitColorHex: Long,
+    val score: Int = 0,
     val players: List<TeamSlotUi>,
     val needsEmergencyGk: Boolean
 )

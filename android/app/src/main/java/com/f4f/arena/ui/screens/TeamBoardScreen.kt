@@ -38,6 +38,9 @@ fun TeamBoardScreen(
     bench: List<TeamSlotUi>,
     isAdmin: Boolean,
     isFinalised: Boolean,
+    isEnded: Boolean = false,
+    isLoggedIn: Boolean = false,
+    scoreUpdatedBy: String? = null,
     isGenerating: Boolean = false,
     swapSourcePlayerId: String?,
     onBack: () -> Unit,
@@ -48,10 +51,12 @@ fun TeamBoardScreen(
     onTapPlayerForSwap: (String) -> Unit,
     onMovePlayer: (playerId: String, targetTeamId: String?) -> Unit,
     onToggleFinalise: () -> Unit,
+    onUpdateScores: (Map<String, Int>) -> Unit = {},
     onOpenExport: () -> Unit
 ) {
     val activeCount = teams.sumOf { it.players.size }
     var showPitchView by remember { mutableStateOf(true) }
+    var showScoreDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = F4FColors.CanvasOffWhite,
@@ -93,6 +98,76 @@ fun TeamBoardScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
+            if (isEnded && teams.isNotEmpty()) {
+                item {
+                    Surface(shape = RoundedCornerShape(22.dp), color = Color.White) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "MATCH SCOREBOARD",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = F4FColors.ForestMid,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                if (isLoggedIn) {
+                                    OutlinedButton(
+                                        onClick = { showScoreDialog = true },
+                                        shape = RoundedCornerShape(14.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Update Score", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = F4FColors.ForestDeep)
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                teams.forEach { t ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = t.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = F4FColors.TextSecondary
+                                        )
+                                        Text(
+                                            text = t.score.toString(),
+                                            style = MaterialTheme.typography.displaySmall,
+                                            color = F4FColors.ForestDeep,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+                            if (!scoreUpdatedBy.isNullOrBlank()) {
+                                Text(
+                                    text = "Score updated by $scoreUpdatedBy",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = F4FColors.TextMuted
+                                )
+                            } else if (!isLoggedIn) {
+                                Text(
+                                    text = "Sign in to update the match score.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = F4FColors.TextMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 Surface(shape = RoundedCornerShape(22.dp), color = Color.White) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -434,6 +509,74 @@ fun TeamBoardScreen(
                     }
                 }
             }
+        }
+        if (showScoreDialog && teams.isNotEmpty()) {
+            var draftScores by remember(teams) {
+                mutableStateOf(teams.associate { it.id to it.score })
+            }
+            AlertDialog(
+                onDismissRequest = { showScoreDialog = false },
+                title = { Text("Update Match Score", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        teams.forEach { team ->
+                            val currentVal = draftScores[team.id] ?: 0
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = team.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            draftScores = draftScores + (team.id to (currentVal - 1).coerceAtLeast(0))
+                                        },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(0.dp),
+                                        modifier = Modifier.size(34.dp)
+                                    ) { Text("-", fontWeight = FontWeight.Bold) }
+                                    Text(
+                                        text = currentVal.toString(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            draftScores = draftScores + (team.id to currentVal + 1)
+                                        },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(0.dp),
+                                        modifier = Modifier.size(34.dp)
+                                    ) { Text("+", fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showScoreDialog = false
+                            onUpdateScores(draftScores)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = F4FColors.ForestDeep)
+                    ) {
+                        Text("Save Score", color = F4FColors.PitchLime, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showScoreDialog = false }) { Text("Cancel") }
+                }
+            )
         }
     }
 }
