@@ -4,6 +4,7 @@ import com.f4f.arena.data.model.GenerateTeamsRequest
 import com.f4f.arena.data.model.MatchTeamsResponse
 import com.f4f.arena.data.model.MovePlayerRequest
 import com.f4f.arena.data.model.SwapPlayersRequest
+import com.f4f.arena.data.model.UpdateScoresRequest
 import com.f4f.arena.data.model.WhatsAppExportResponse
 import retrofit2.Response
 import retrofit2.http.Body
@@ -50,4 +51,11 @@ interface TeamApi {
     suspend fun getWhatsAppExport(
         @Path("id") matchId: String
     ): Response<WhatsAppExportResponse>
+
+    @POST("api/v1/matches/{id}/scores")
+    suspend fun updateScores(
+        @Header("Authorization") bearerToken: String,
+        @Path("id") matchId: String,
+        @Body request: UpdateScoresRequest
+    ): Response<MatchTeamsResponse>
 }

@@ -182,9 +182,13 @@ fun AllMatchesScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .then(
+                            if (match.isEnded) Modifier.border(1.5.dp, Color(0xFFFCA5A5), RoundedCornerShape(24.dp))
+                            else Modifier
+                        )
                         .shadow(8.dp, RoundedCornerShape(24.dp), ambientColor = F4FColors.ForestDeep.copy(alpha = 0.1f)),
                     shape = RoundedCornerShape(24.dp),
-                    color = Color.White
+                    color = if (match.isEnded) Color(0xFFFEF2F2) else Color.White
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Row(
@@ -192,11 +196,27 @@ fun AllMatchesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${match.format.label} · ${match.timelineLabel}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (match.isOngoing) F4FColors.PitchGreen else F4FColors.TextSecondary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (match.isEnded) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFFDC2626))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("ENDED", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
+                                }
+                                Text(
+                                    text = "${match.format.label} · ${match.timelineLabel}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (match.isEnded) Color(0xFFB91C1C) else if (match.isOngoing) F4FColors.PitchGreen else F4FColors.TextSecondary
+                                )
+                            }
                             if (isAdmin) {
                                 PollAdminOverflowMenu(
                                     matchTitle = match.title,
@@ -216,18 +236,34 @@ fun AllMatchesScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenVoters(match.id) },
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                VoterAvatarStack(match.voterInitials)
-                                if (match.voterInitials.isNotEmpty()) {
-                                    Spacer(Modifier.width(10.dp))
-                                }
+                            VoterAvatarStack(match.voterInitials)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFFDCFCE7))
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
                                 Text(
-                                    text = "${match.inCount} IN · ${match.format.mathSummary(match.inCount)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = "${match.inCount} IN",
+                                    color = Color(0xFF166534),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFFFEE2E2))
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "${match.outCount} OUT",
+                                    color = Color(0xFF991B1B),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp
                                 )
                             }
                         }
@@ -259,7 +295,7 @@ fun AllMatchesScreen(
                                 onClick = { onOpenTeams(match.id) },
                                 modifier = Modifier.weight(1f)
                             )
-                            if (isAdmin) {
+                            if (isAdmin && !match.isEnded) {
                                 OutlinedButton(
                                     onClick = { onOpenCheckIn(match.id) },
                                     shape = RoundedCornerShape(24.dp),

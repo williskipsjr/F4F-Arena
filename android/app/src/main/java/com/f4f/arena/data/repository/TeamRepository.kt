@@ -131,4 +131,22 @@ class TeamRepository(
                 Result.failure(e)
             }
         }
+
+    suspend fun updateScores(token: String, matchId: String, scores: Map<String, Int>): Result<MatchTeamsData> =
+        withContext(Dispatchers.IO) {
+            try {
+                val bearer = if (token.startsWith("Bearer ")) token else "Bearer $token"
+                val response = teamApi.updateScores(bearer, matchId, com.f4f.arena.data.model.UpdateScoresRequest(scores))
+                if (response.isSuccessful && response.body() != null) {
+                    Result.success(response.body()!!.data)
+                } else if (response.code() == 401) {
+                    com.f4f.arena.data.auth.SessionManager.onUnauthorized()
+                    Result.failure(Exception("Sign in required to update scores (HTTP 401)"))
+                } else {
+                    Result.failure(Exception("Failed to update scores: HTTP ${response.code()}"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
 }
