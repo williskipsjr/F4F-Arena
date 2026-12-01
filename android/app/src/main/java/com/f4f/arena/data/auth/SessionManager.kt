@@ -24,6 +24,7 @@ object SessionManager {
     private const val KEY_ROLE = "user_role"
     private const val KEY_PLAYER_ID = "player_id"
     private const val KEY_DISPLAY_NAME = "display_name"
+    private const val KEY_PENDING_PHONE = "pending_phone"
 
     private var prefs: SharedPreferences? = null
 
@@ -45,6 +46,12 @@ object SessionManager {
     private val _authPromptRequired = MutableStateFlow(false)
     val authPromptRequired: StateFlow<Boolean> = _authPromptRequired.asStateFlow()
 
+    private val _pendingPhone = MutableStateFlow<String?>(null)
+    val pendingPhone: StateFlow<String?> = _pendingPhone.asStateFlow()
+
+    private val _acceptedMessage = MutableStateFlow<String?>(null)
+    val acceptedMessage: StateFlow<String?> = _acceptedMessage.asStateFlow()
+
     fun init(context: Context) {
         val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs = sp
@@ -53,6 +60,7 @@ object SessionManager {
         _role.value = sp.getString(KEY_ROLE, null)
         _playerId.value = sp.getString(KEY_PLAYER_ID, null)
         _displayName.value = sp.getString(KEY_DISPLAY_NAME, null)
+        _pendingPhone.value = sp.getString(KEY_PENDING_PHONE, null)
     }
 
     fun getBearerToken(): String {
@@ -86,9 +94,16 @@ object SessionManager {
         try {
             val trimmedUser = username.trim()
             val response = NetworkClient.authApi.login(LoginRequest(trimmedUser, password))
-            if (response.isSuccessful && response.body() != null) {
-                saveSession(trimmedUser, response.body()!!)
+            if (response.isSuccessful && response.body() != null && !response.body()!!.token.isNullOrBlank()) {
+                val body = response.body()!!
+                saveSession(trimmedUser, body)
+                clearPendingPhone()
+                if (body.justAccepted) {
+                    _acceptedMessage.value = "You have been accepted in the community."
+                }
                 Result.success(Unit)
+            } else if (response.code() == 403) {
+                Result.failure(Exception("Requesting admin to accept your new profile into the community."))
             } else {
                 Result.failure(Exception("Invalid credentials (HTTP ${response.code()})"))
             }
@@ -115,7 +130,8 @@ object SessionManager {
     suspend fun claimProfile(
         playerId: String,
         phone: String,
-        pin: String
+        pin: String,
+        age: Int? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val phoneDigits = phone.filter { it.isDigit() }
@@ -124,10 +140,11 @@ object SessionManager {
                 com.f4f.arena.data.model.ClaimProfileRequest(
                     playerId = playerId,
                     phone = phone.trim(),
+                    age = age,
                     password = pin
                 )
             )
-            if (response.isSuccessful && response.body() != null) {
+            if (response.isSuccessful && response.body() != null && !response.body()!!.token.isNullOrBlank()) {
                 saveSession(derivedUser, response.body()!!)
                 Result.success(Unit)
             } else {
@@ -144,7 +161,7 @@ object SessionManager {
         age: Int,
         pin: String,
         firebaseIdToken: String? = null
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val phoneDigits = phone.filter { it.isDigit() }
             val derivedUser = if (phoneDigits.length >= 10) phoneDigits.takeLast(10) else displayName.trim().lowercase().replace(" ", "_")
@@ -159,8 +176,15 @@ object SessionManager {
                 )
             )
             if (response.isSuccessful && response.body() != null) {
-                saveSession(derivedUser, response.body()!!)
-                Result.success(Unit)
+                val body = response.body()!!
+                if (body.pendingApproval || body.token.isNullOrBlank()) {
+                    _pendingPhone.value = phone.trim()
+                    prefs?.edit()?.putString(KEY_PENDING_PHONE, phone.trim())?.apply()
+                    Result.success(true)
+                } else {
+                    saveSession(derivedUser, body)
+                    Result.success(false)
+                }
             } else if (response.code() == 409) {
                 Result.failure(Exception("Phone number is already registered. Try signing in instead."))
             } else {
@@ -169,6 +193,36 @@ object SessionManager {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    suspend fun checkPendingApprovalStatus(): String? = withContext(Dispatchers.IO) {
+        val phone = _pendingPhone.value ?: return@withContext null
+        return@withContext try {
+            val res = NetworkClient.authApi.checkPendingStatus(
+                com.f4f.arena.data.model.PhoneLookupRequest(phone)
+            )
+            if (res.isSuccessful && res.body() != null) {
+                val body = res.body()!!
+                if (body.approvalStatus == "APPROVED") {
+                    clearPendingPhone()
+                    _acceptedMessage.value = "You have been accepted in the community."
+                } else if (body.approvalStatus == "REJECTED") {
+                    clearPendingPhone()
+                }
+                body.approvalStatus
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun clearPendingPhone() {
+        _pendingPhone.value = null
+        prefs?.edit()?.remove(KEY_PENDING_PHONE)?.apply()
+    }
+
+    fun consumeAcceptedMessage() {
+        _acceptedMessage.value = null
     }
 
     suspend fun resetPin(

@@ -51,11 +51,14 @@ func main() {
 	var matchHandler *handler.MatchHandler
 	var teamHandler *handler.TeamHandler
 	var feedbackHandler *handler.FeedbackHandler
+	var playDateHandler *handler.PlayDateHandler
 	var accountRepo *postgres.AccountRepository
 	if db != nil && db.Pool != nil {
 		accountRepo = postgres.NewAccountRepository(db.Pool)
 		feedbackRepo := postgres.NewFeedbackRepository(db.Pool)
 		feedbackHandler = handler.NewFeedbackHandler(feedbackRepo)
+		playDateRepo := postgres.NewPlayDateRepository(db.Pool)
+		playDateHandler = handler.NewPlayDateHandler(playDateRepo)
 
 		playerRepo := postgres.NewPlayerRepository(db.Pool)
 		playerService := service.NewPlayerService(playerRepo)
@@ -111,6 +114,7 @@ func main() {
 	r.Post("/api/v1/auth/phone-lookup", authHandler.PhoneLookup)
 	r.Post("/api/v1/auth/claim-profile", authHandler.ClaimProfile)
 	r.Post("/api/v1/auth/reset-pin", authHandler.ResetPin)
+	r.Post("/api/v1/auth/pending-status", authHandler.PendingStatus)
 	if playerHandler != nil {
 		r.Get("/api/v1/players", playerHandler.List)
 		r.Get("/api/v1/players/{id}", playerHandler.Get)
@@ -128,6 +132,9 @@ func main() {
 	}
 	if feedbackHandler != nil {
 		r.Get("/api/v1/feedback", feedbackHandler.List)
+	}
+	if playDateHandler != nil {
+		r.Get("/api/v1/play-dates", playDateHandler.List)
 	}
 
 	// Authenticated Routes (Players + Admin)
@@ -153,6 +160,11 @@ func main() {
 		// Admin-only Mutations & Diagnostics
 		authed.Group(func(admin chi.Router) {
 			admin.Use(tokenService.RequireAdmin)
+			if playDateHandler != nil {
+				admin.Post("/api/v1/play-dates/toggle", playDateHandler.Toggle)
+			}
+			admin.Get("/api/v1/admin/join-requests", authHandler.ListJoinRequests)
+			admin.Post("/api/v1/admin/join-requests/{playerId}/decide", authHandler.DecideJoinRequest)
 			if playerHandler != nil {
 				admin.Post("/api/v1/players", playerHandler.Create)
 				admin.Patch("/api/v1/players/{id}", playerHandler.Update)

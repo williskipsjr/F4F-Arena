@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.f4f.arena.data.model.PendingJoinRequestItem
 import com.f4f.arena.ui.components.PrimaryLimePillButton
 import com.f4f.arena.ui.state.*
 import com.f4f.arena.ui.theme.F4FColors
@@ -33,6 +34,8 @@ import com.f4f.arena.ui.theme.F4FColors
 fun RosterScreen(
     players: List<PlayerUi>,
     isAdmin: Boolean,
+    pendingJoinRequests: List<PendingJoinRequestItem> = emptyList(),
+    onDecideJoinRequest: (playerId: String, approve: Boolean) -> Unit = { _, _ -> },
     onEditPlayer: (PlayerUi) -> Unit,
     onToggleActive: (playerId: String, active: Boolean) -> Unit,
     onAddPlayer: () -> Unit
@@ -91,6 +94,63 @@ fun RosterScreen(
             }
 
             Spacer(Modifier.height(10.dp))
+            if (isAdmin && pendingJoinRequests.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFFFEF3C7),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Join Requests (${pendingJoinRequests.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFF92400E),
+                            fontWeight = FontWeight.Bold
+                        )
+                        pendingJoinRequests.forEach { req ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(req.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        val agePart = req.age?.let { " · $it yrs" } ?: ""
+                                        Text(
+                                            text = "${req.phone}$agePart",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = F4FColors.TextSecondary
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        TextButton(onClick = { onDecideJoinRequest(req.playerId, false) }) {
+                                            Text("Decline", color = F4FColors.DangerRed, fontSize = 12.sp)
+                                        }
+                                        Button(
+                                            onClick = { onDecideJoinRequest(req.playerId, true) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = F4FColors.ForestDeep),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Text("Accept", color = F4FColors.PitchLime, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 112.dp)
@@ -317,6 +377,30 @@ fun UpdatesAndFeedbackScreen(
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Text("Choose Photo (PFP)", fontSize = 12.sp)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = F4FColors.SurfaceMuted,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Username",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = F4FColors.TextSecondary
+                            )
+                            Text(
+                                text = "@${session.username}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = F4FColors.ForestDeep
+                            )
                         }
                     }
 

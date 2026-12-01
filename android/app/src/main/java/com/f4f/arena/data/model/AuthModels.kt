@@ -30,6 +30,7 @@ data class PhoneLookupResponse(
 data class ClaimProfileRequest(
     @SerializedName("player_id") val playerId: String,
     @SerializedName("phone") val phone: String,
+    @SerializedName("age") val age: Int? = null,
     @SerializedName("password") val password: String
 )
 
@@ -60,12 +61,37 @@ data class ResetPinResponse(
 )
 
 data class LoginResponse(
-    @SerializedName("token") val token: String,
-    @SerializedName("token_type") val tokenType: String,
-    @SerializedName("expires_at") val expiresAt: String,
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("token_type") val tokenType: String? = null,
+    @SerializedName("expires_at") val expiresAt: String? = null,
     @SerializedName("role") val role: String? = null,
     @SerializedName("player_id") val playerId: String? = null,
+    @SerializedName("display_name") val displayName: String? = null,
+    @SerializedName("pending_approval") val pendingApproval: Boolean = false,
+    @SerializedName("just_accepted") val justAccepted: Boolean = false,
+    @SerializedName("message") val message: String? = null
+)
+
+data class PendingStatusResponse(
+    @SerializedName("approval_status") val approvalStatus: String,
+    @SerializedName("just_accepted") val justAccepted: Boolean = false,
     @SerializedName("display_name") val displayName: String? = null
+)
+
+data class PendingJoinRequestItem(
+    @SerializedName("player_id") val playerId: String,
+    @SerializedName("display_name") val displayName: String,
+    @SerializedName("phone") val phone: String,
+    @SerializedName("age") val age: Int? = null,
+    @SerializedName("created_at") val createdAt: String
+)
+
+data class PendingJoinRequestsResponse(
+    @SerializedName("data") val data: List<PendingJoinRequestItem>
+)
+
+data class DecideJoinRequest(
+    @SerializedName("approve") val approve: Boolean
 )
 
 data class AuthVerifyResponse(

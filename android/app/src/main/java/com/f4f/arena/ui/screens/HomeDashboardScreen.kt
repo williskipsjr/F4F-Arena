@@ -28,6 +28,9 @@ import com.f4f.arena.ui.components.PrimaryLimePillButton
 import com.f4f.arena.ui.components.VoterAvatarStack
 import com.f4f.arena.ui.state.*
 import com.f4f.arena.ui.theme.F4FColors
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 @Composable
 fun HomeDashboardScreen(
@@ -35,6 +38,8 @@ fun HomeDashboardScreen(
     searchQuery: String,
     featuredPoll: MatchCardUi?,
     recentEndedMatch: MatchCardUi?,
+    markedPlayDates: Set<String> = emptySet(),
+    onTogglePlayDate: (String) -> Unit = {},
     onSearchChange: (String) -> Unit,
     onAvatarClick: () -> Unit,
     onVote: (matchId: String, voteIn: Boolean) -> Unit,
@@ -57,7 +62,7 @@ fun HomeDashboardScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(310.dp)
+                .height(420.dp)
                 .background(F4FColors.HeroVerticalBrush)
         )
 
@@ -125,7 +130,15 @@ fun HomeDashboardScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
+
+                    MiniPlayCalendarCard(
+                        markedDates = markedPlayDates,
+                        isAdmin = isAdmin,
+                        onToggleDate = onTogglePlayDate
+                    )
+
+                    Spacer(Modifier.height(14.dp))
 
                     GlassSearchBar(
                         query = searchQuery,
@@ -672,6 +685,189 @@ private fun MatchdayQuickStatusRow(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = F4FColors.ForestDeep
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayCalendarCard(
+    markedDates: Set<String>,
+    isAdmin: Boolean,
+    onToggleDate: (String) -> Unit
+) {
+    var monthOffset by remember { mutableStateOf(0) }
+    var selectedHint by remember { mutableStateOf<String?>(null) }
+
+    val todayKey = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().time)
+    }
+
+    val cal = remember(monthOffset) {
+        Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, monthOffset)
+        }
+    }
+    val monthTitle = remember(monthOffset) {
+        SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
+    }
+    val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    // Convert Sunday=1..Saturday=7 -> Monday=0..Sunday=6
+    val firstDayOffset = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val year = cal.get(Calendar.YEAR)
+    val monthOneBased = cal.get(Calendar.MONTH) + 1
+
+    val totalCells = firstDayOffset + daysInMonth
+    val rowsCount = (totalCells + 6) / 7
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White.copy(alpha = 0.14f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "LIKELY PLAY DATES",
+                        color = F4FColors.PitchLime,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = monthTitle,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = { monthOffset-- },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.ChevronLeft,
+                            contentDescription = "Previous month",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { monthOffset++ },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = "Next month",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                listOf("M", "T", "W", "T", "F", "S", "S").forEach { dayLabel ->
+                    Text(
+                        text = dayLabel,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            for (rowIdx in 0 until rowsCount) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    for (colIdx in 0 until 7) {
+                        val cellIndex = rowIdx * 7 + colIdx
+                        val dayNum = cellIndex - firstDayOffset + 1
+                        if (dayNum in 1..daysInMonth) {
+                            val dateKey = String.format(Locale.US, "%04d-%02d-%02d", year, monthOneBased, dayNum)
+                            val isMarked = dateKey in markedDates
+                            val isToday = dateKey == todayKey
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isMarked) F4FColors.PitchLime else Color.Transparent)
+                                        .then(
+                                            if (isToday && !isMarked) {
+                                                Modifier.border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable {
+                                            if (isAdmin) {
+                                                onToggleDate(dateKey)
+                                            } else if (isMarked) {
+                                                selectedHint = "Match likely on $dateKey"
+                                            } else {
+                                                selectedHint = null
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = dayNum.toString(),
+                                        color = if (isMarked) F4FColors.ForestDeep else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isMarked || isToday) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f).height(28.dp))
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(F4FColors.PitchLime)
+                )
+                Text(
+                    text = selectedHint
+                        ?: if (isAdmin) "Tap any date to mark/unmark likely match days"
+                        else "Highlighted = Likely match day",
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 11.sp
                 )
             }
         }

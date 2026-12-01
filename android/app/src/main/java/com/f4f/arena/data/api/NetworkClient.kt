@@ -56,4 +56,8 @@ object NetworkClient {
     val feedbackApi: FeedbackApi by lazy {
         retrofit.create(FeedbackApi::class.java)
     }
+
+    val playDateApi: PlayDateApi by lazy {
+        retrofit.create(PlayDateApi::class.java)
+    }
 }
