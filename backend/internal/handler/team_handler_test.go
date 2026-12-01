@@ -69,6 +69,10 @@ func (m *mockTeamService) GetWhatsAppExport(ctx context.Context, matchID string)
 	return nil, domain.ErrMatchNotFound
 }
 
+func (m *mockTeamService) UpdateScores(ctx context.Context, matchID string, scores map[string]int, updatedBy string) (*domain.MatchTeamsResponse, error) {
+	return m.GetTeams(ctx, matchID)
+}
+
 func TestTeamHandler_GenerateTeams_Success(t *testing.T) {
 	svc := &mockTeamService{
 		generateFn: func(ctx context.Context, matchID string, subPolicyOverride *domain.SubstitutePolicy) (*domain.MatchTeamsResponse, error) {

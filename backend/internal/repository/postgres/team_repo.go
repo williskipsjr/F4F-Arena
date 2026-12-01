@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -105,11 +106,13 @@ func (r *TeamRepository) GetTeamsByMatchID(ctx context.Context, matchID string) 
 	// 1. Fetch match metadata
 	var match domain.Match
 	var fmtStr, statusStr, subStr string
+	var scoreUpdatedBy *string
+	var scoreUpdatedAt *time.Time
 	err := r.pool.QueryRow(ctx, `
-		SELECT id, format, status, sub_policy
+		SELECT id, format, status, sub_policy, score_updated_by, score_updated_at
 		FROM matches
 		WHERE id = $1
-	`, matchID).Scan(&match.ID, &fmtStr, &statusStr, &subStr)
+	`, matchID).Scan(&match.ID, &fmtStr, &statusStr, &subStr, &scoreUpdatedBy, &scoreUpdatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrMatchNotFound
@@ -122,7 +125,7 @@ func (r *TeamRepository) GetTeamsByMatchID(ctx context.Context, matchID string) 
 
 	// 2. Fetch teams
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, team_number, team_name, bib_color
+		SELECT id, team_number, team_name, bib_color, COALESCE(score, 0)
 		FROM teams
 		WHERE match_id = $1
 		ORDER BY team_number ASC
@@ -138,7 +141,7 @@ func (r *TeamRepository) GetTeamsByMatchID(ctx context.Context, matchID string) 
 	for rows.Next() {
 		var td domain.TeamDetail
 		var bibColor *string
-		if err := rows.Scan(&td.ID, &td.TeamNumber, &td.TeamName, &bibColor); err != nil {
+		if err := rows.Scan(&td.ID, &td.TeamNumber, &td.TeamName, &bibColor, &td.Score); err != nil {
 			return nil, fmt.Errorf("failed scanning team: %w", err)
 		}
 		td.BibColor = bibColor
@@ -238,7 +241,43 @@ func (r *TeamRepository) GetTeamsByMatchID(ctx context.Context, matchID string) 
 		TotalAttendees:   assignedCount + len(substitutes),
 		AssignedCount:    assignedCount,
 		SubstitutesCount: len(substitutes),
+		ScoreUpdatedBy:   scoreUpdatedBy,
+		ScoreUpdatedAt:   scoreUpdatedAt,
 	}, nil
+}
+
+func (r *TeamRepository) UpdateTeamScores(ctx context.Context, matchID string, scores map[string]int, updatedBy string) error {
+	resolvedName := updatedBy
+	if strings.HasPrefix(updatedBy, "player:") {
+		pid := strings.TrimPrefix(updatedBy, "player:")
+		var disp string
+		if err := r.pool.QueryRow(ctx, `SELECT display_name FROM players WHERE id = $1`, pid).Scan(&disp); err == nil && strings.TrimSpace(disp) != "" {
+			resolvedName = strings.TrimSpace(disp)
+		}
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed starting transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	for teamID, score := range scores {
+		if score < 0 {
+			score = 0
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE teams SET score = $1 WHERE id = $2 AND match_id = $3
+		`, score, teamID, matchID); err != nil {
+			return fmt.Errorf("failed updating team score: %w", err)
+		}
+	}
+	now := time.Now().UTC()
+	if _, err := tx.Exec(ctx, `
+		UPDATE matches SET score_updated_by = $1, score_updated_at = $2, updated_at = $2 WHERE id = $3
+	`, resolvedName, now, matchID); err != nil {
+		return fmt.Errorf("failed updating match score metadata: %w", err)
+	}
+	return tx.Commit(ctx)
 }
 
 // SwapPlayers swaps two players between teams or between team and bench atomically

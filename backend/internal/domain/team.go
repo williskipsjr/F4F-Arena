@@ -49,6 +49,7 @@ type TeamDetail struct {
 	TeamNumber     int                `json:"team_number"`
 	TeamName       string             `json:"team_name"`
 	BibColor       *string            `json:"bib_color,omitempty"`
+	Score          int                `json:"score"`
 	Players        []TeamPlayerDetail `json:"players"`
 	PositionCounts map[Position]int   `json:"position_counts"`
 }
@@ -65,6 +66,12 @@ type MatchTeamsResponse struct {
 	TotalAttendees   int                `json:"total_attendees"`
 	AssignedCount    int                `json:"assigned_count"`
 	SubstitutesCount int                `json:"substitutes_count"`
+	ScoreUpdatedBy   *string            `json:"score_updated_by,omitempty"`
+	ScoreUpdatedAt   *time.Time         `json:"score_updated_at,omitempty"`
+}
+
+type UpdateScoresInput struct {
+	Scores map[string]int `json:"scores"`
 }
 
 type SwapPlayersInput struct {

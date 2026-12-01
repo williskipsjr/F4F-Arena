@@ -72,3 +72,31 @@ func (r *PlayDateRepository) Toggle(ctx context.Context, dateStr string, note *s
 	}
 	return marked, list, nil
 }
+
+func (r *PlayDateRepository) SetDates(ctx context.Context, dates []string) ([]PlayDate, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed starting transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `DELETE FROM play_dates WHERE play_date >= CURRENT_DATE - INTERVAL '14 days'`); err != nil {
+		return nil, fmt.Errorf("failed clearing play dates: %w", err)
+	}
+	for _, d := range dates {
+		parsed, err := time.Parse("2006-01-02", d)
+		if err != nil {
+			return nil, fmt.Errorf("invalid date %q, expected YYYY-MM-DD", d)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO play_dates (play_date) VALUES ($1::date)
+			ON CONFLICT (play_date) DO NOTHING
+		`, parsed.Format("2006-01-02")); err != nil {
+			return nil, fmt.Errorf("failed inserting play date: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("failed committing play dates: %w", err)
+	}
+	return r.ListUpcoming(ctx)
+}

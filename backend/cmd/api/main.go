@@ -40,6 +40,7 @@ func main() {
 		log.Printf("[F4F Arena] Warning: Database connection failed (%v). Service will run with degraded health status.", err)
 	} else {
 		log.Println("[F4F Arena] Successfully connected to PostgreSQL database.")
+		database.EnsureSchema(context.Background(), db.Pool)
 		defer db.Close()
 	}
 
@@ -156,12 +157,16 @@ func main() {
 		if feedbackHandler != nil {
 			authed.Post("/api/v1/feedback", feedbackHandler.Create)
 		}
+		if teamHandler != nil {
+			authed.Post("/api/v1/matches/{id}/scores", teamHandler.UpdateScores)
+		}
 
 		// Admin-only Mutations & Diagnostics
 		authed.Group(func(admin chi.Router) {
 			admin.Use(tokenService.RequireAdmin)
 			if playDateHandler != nil {
 				admin.Post("/api/v1/play-dates/toggle", playDateHandler.Toggle)
+				admin.Post("/api/v1/play-dates/set", playDateHandler.SetDates)
 			}
 			admin.Get("/api/v1/admin/join-requests", authHandler.ListJoinRequests)
 			admin.Post("/api/v1/admin/join-requests/{playerId}/decide", authHandler.DecideJoinRequest)
